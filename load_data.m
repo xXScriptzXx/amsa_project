@@ -1,28 +1,24 @@
-clear all;
-close all;
-clc;
+clear; close all; clc;
 
-% path to folder
-folderPath = '/home/sakops/fh kaernten/amsa/eegmat-1.0.0/eeg-during-mental-arithmetic-tasks-1.0.0'; 
+folderPath = '/home/sakops/fh kaernten/amsa/eegmat-1.0.0/eeg-during-mental-arithmetic-tasks-1.0.0';
+
 edfFiles = dir(fullfile(folderPath, '*.edf'));
+combinedTable = table();
 
-numFiles = length(edfFiles);
-if numFiles == 0
-    error('No EDF Data found');
+for i = 1:length(edfFiles)
+    filename = edfFiles(i).name;
+    dataTT = edfread(fullfile(folderPath, filename));
+
+    % combine data records within each channel
+    for ch = 1:width(dataTT)
+        signals{1,ch} = vertcat(dataTT{:,ch}{:});
+    end
+
+    % create one row per EDF file
+    row = cell2table(signals,'VariableNames', dataTT.Properties.VariableNames);
+    row.Filename = string(filename);
+    combinedTable = [combinedTable; row];
+
 end
 
-allData = {}; 
-combinedTable = [];
-
-for i = 1:numFiles
-    filePath = fullfile(folderPath, edfFiles(i).name);
-    fprintf('Lese Datei %d von %d: %s\n', i, numFiles, edfFiles(i).name);
-    dataTT = edfread(filePath, 'DataRecordOutputType', 'vector');
-    combinedTable = [combinedTable; dataTT]; 
-
-end
-
-% save at mat data type
 save(fullfile(folderPath, 'combined_dataset.mat'), 'combinedTable');
-disp('EDF Dateien wurden alle kombiniert.');
-
