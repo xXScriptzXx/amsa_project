@@ -1,52 +1,30 @@
+% Step 2a: detrend, Chebyshev-I band-pass (zero phase), trim edge transients.
 clear; close all; clc;
+cfg = config();
+load(fullfile(cfg.derivedDir, 'combined_dataset.mat'), 'combinedTable', 'channels', 'fs');
 
-folderPath = '/home/sakops/fh kaernten/amsa/eegmat-1.0.0/eeg-during-mental-arithmetic-tasks-1.0.0';
-
-load(fullfile(folderPath, 'combined_dataset.mat'));
-
-fs = 500;
-preprocessedTable = combinedTable;
-
-% select only signal columns
-channels = setdiff(combinedTable.Properties.VariableNames, {'Filename'}, 'stable');
-
-% design bandpass filter
-n = 4;                       
-Rp = 0.5;                   
-Wp = [0.5 45] / (fs/2);      
-[z,p,k] = cheby1(n, Rp, Wp, 'bandpass'); % chebyshev to preserve amplitudes
+Wp = cfg.bandpass / (fs/2);
+[z,p,k] = cheby1(cfg.chebOrder, cfg.chebRipple, Wp, 'bandpass');   % Chebyshev to preserve passband amplitude
 [sos,g] = zp2sos(z,p,k);
 
+preprocessedTable = combinedTable;
+trim = cfg.trimSec * fs;
 for i = 1:height(combinedTable)
-    for ch = 1:length(channels)
-        name = channels{ch};
-        signal = combinedTable.(name){i};
-        signal = fillmissing(signal, 'linear');
-        signal = detrend(signal);
-        signal = filtfilt(sos,g,signal);
-        preprocessedTable.(name){i} = signal;
-    end
+    x = fillmissing(combinedTable.X{i}, 'linear');
+    x = detrend(x);
+    x = filtfilt(sos, g, x);
+    preprocessedTable.X{i} = x(trim+1:end-trim, :);
+    preprocessedTable.Duration(i) = size(preprocessedTable.X{i},1) / fs;
 end
 
-save(fullfile(folderPath, 'preprocessed_dataset.mat'),'preprocessedTable', 'fs');
+save(fullfile(cfg.derivedDir, 'preprocessed_dataset.mat'), 'preprocessedTable', 'channels', 'fs', '-v7.3');
 
-% first five signals
-figure;
-
-for i = 1:4
-    original = combinedTable.(channels{1}){i};
-    processed = preprocessedTable.(channels{1}){i};
-    t = (0:length(original)-1)/fs;
-    subplot(5,1,i);
-    plot(t, original, 'b');
-    hold on;
-    plot(t, processed, 'r');
-
-    title(preprocessedTable.Filename(i), 'Interpreter', 'none');
-    xlabel('Time (s)');
-    ylabel('Amplitude');
-    legend('Original', 'Preprocessed');
-    xlim([0 5]);
-    grid on;
-
-end
+% sanity figure: raw vs. filtered, first rest recording, channel Fz
+i = 1; ch = find(strcmp(channels,'Fz'));
+t = (0:size(combinedTable.X{i},1)-1)/fs;
+fig = figure('Visible','off','Position',[100 100 900 400]);
+plot(t, combinedTable.X{i}(:,ch), 'b'); hold on;
+plot(t(trim+1:end-trim), preprocessedTable.X{i}(:,ch), 'r');
+xlim([20 25]); grid on; xlabel('Time (s)'); ylabel('\muV');
+legend('Raw','Filtered'); title(combinedTable.File(i) + " - Fz", 'Interpreter','none');
+exportgraphics(fig, fullfile(cfg.resultsDir, 'preprocessing_check.png'), 'Resolution', 150);

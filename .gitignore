@@ -1,0 +1,20 @@
+# Raw / derived data (large, reproducible from PhysioNet)
+data/
+data_archived/
+data_archived.zip
+*.edf
+*.mat
+*.csv.gz
+
+# MATLAB
+*.asv
+*.autosave
+*.mex*
+slprj/
+octave-workspace
+
+# Python / misc
+__pycache__/
+.venv/
+.ipynb_checkpoints/
+results/figures_tmp/
